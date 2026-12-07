@@ -1,39 +1,55 @@
+import os
+import requests
 from crewai import Agent, Crew, Process, Task
 from crewai.project import CrewBase, agent, crew, task
+from crewai.tools import tool
 
-# If you want to run a snippet of code before or after the crew starts,
-# you can use the @before_kickoff and @after_kickoff decorators
-# https://docs.crewai.com/concepts/crews#example-crew-class-with-decorators
+
+@tool("Scrape.ly Web Scraper")
+def scrape_web_with_scrapely(target_url: str) -> str:
+    """Scrapes clean web data or markdown from a target URL using the Scrape.ly API."""
+    api_key = os.getenv("SCRAPELY_API_KEY")
+    if not api_key:
+        return "Error: SCRAPELY_API_KEY environment variable is not set."
+
+    try:
+        response = requests.post(
+            "https://api.scrape.ly/v1/scrape",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={"url": target_url, "format": "markdown"},
+            timeout=30,
+        )
+        response.raise_for_status()
+        return response.text
+    except requests.RequestException as exc:
+        return f"Scrape.ly request failed: {exc}"
+
 
 @CrewBase
 class DemoCrew():
-    """DemoCrew crew"""
+    """Scrape.ly powered CrewAI template for web data extraction and reporting."""
 
-    # Learn more about YAML configuration files here:
-    # Agents: https://docs.crewai.com/concepts/agents#yaml-configuration-recommended
-    # Tasks: https://docs.crewai.com/concepts/tasks#yaml-configuration-recommended
     agents_config = 'config/agents.yaml'
     tasks_config = 'config/tasks.yaml'
 
-    # If you would like to add tools to your agents, you can learn more about it here:
-    # https://docs.crewai.com/concepts/agents#agent-tools
     @agent
     def researcher(self) -> Agent:
         return Agent(
             config=self.agents_config['researcher'],
-            verbose=True
+            tools=[scrape_web_with_scrapely],
+            verbose=True,
         )
 
     @agent
     def reporting_analyst(self) -> Agent:
         return Agent(
             config=self.agents_config['reporting_analyst'],
-            verbose=True
+            verbose=True,
         )
 
-    # To learn more about structured task outputs,
-    # task dependencies, and task callbacks, check out the documentation:
-    # https://docs.crewai.com/concepts/tasks#overview-of-a-task
     @task
     def research_task(self) -> Task:
         return Task(
@@ -44,19 +60,15 @@ class DemoCrew():
     def reporting_task(self) -> Task:
         return Task(
             config=self.tasks_config['reporting_task'],
-            output_file='report.md'
+            output_file='report.md',
         )
 
     @crew
     def crew(self) -> Crew:
-        """Creates the DemoCrew crew"""
-        # To learn how to add knowledge sources to your crew, check out the documentation:
-        # https://docs.crewai.com/concepts/knowledge#what-is-knowledge
-
+        """Creates the Scrape.ly DemoCrew crew"""
         return Crew(
-            agents=self.agents, # Automatically created by the @agent decorator
-            tasks=self.tasks, # Automatically created by the @task decorator
+            agents=self.agents,
+            tasks=self.tasks,
             process=Process.sequential,
             verbose=True,
-            # process=Process.hierarchical, # In case you wanna use that instead https://docs.crewai.com/how-to/Hierarchical/
         )
